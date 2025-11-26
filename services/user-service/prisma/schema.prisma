@@ -1,0 +1,46 @@
+// Prisma schema for User Service
+// Database: MySQL (transactional data)
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  userId          String   @id @db.VarChar(11) // SSN format: NNN-NN-NNNN
+  firstName       String   @db.VarChar(100)
+  lastName        String   @db.VarChar(100)
+  email           String   @unique @db.VarChar(255)
+  passwordHash    String   @db.VarChar(255)
+  address         String?  @db.VarChar(255)
+  city            String?  @db.VarChar(100)
+  state           String?  @db.VarChar(50) // 2-letter code or full name
+  zipCode         String?  @db.VarChar(10) // ##### or #####-####
+  phone           String?  @db.VarChar(20)
+  profileImageUrl String?  @db.VarChar(500)
+  role            String   @default("user") @db.VarChar(20) // user, admin
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([email])
+  @@map("users")
+}
+
+// TODO: Add Review model when implementing review functionality
+// model Review {
+//   reviewId   String   @id @default(uuid())
+//   userId     String   @db.VarChar(11)
+//   listingId  String   @db.VarChar(50)
+//   listingType String  @db.VarChar(20) // flight, hotel, car
+//   rating     Int      @db.SmallInt
+//   comment    String?  @db.Text
+//   createdAt  DateTime @default(now())
+//
+//   @@index([userId])
+//   @@index([listingId])
+//   @@map("reviews")
+// }

@@ -1,0 +1,50 @@
+{
+  "name": "distributed-travel-system",
+  "version": "1.0.0",
+  "description": "Distributed Kayak-like travel booking system with AI recommendations",
+  "private": true,
+  "workspaces": [
+    "frontend",
+    "services/*"
+  ],
+  "scripts": {
+    "dev": "concurrently \"npm run dev:frontend\" \"npm run dev:gateway\" \"npm run dev:services\"",
+    "dev:frontend": "cd frontend && npm run dev",
+    "dev:gateway": "cd services/api-gateway && npm run dev",
+    "dev:services": "concurrently \"cd services/user-service && npm run dev\" \"cd services/listings-service && npm run dev\" \"cd services/booking-billing-service && npm run dev\" \"cd services/analytics-service && npm run dev\"",
+    "build": "npm run build:frontend && npm run build:services",
+    "build:frontend": "cd frontend && npm run build",
+    "build:services": "npm run build --workspaces --if-present",
+    "test": "npm run test --workspaces --if-present",
+    "test:unit": "npm run test:unit --workspaces --if-present",
+    "test:integration": "npm run test:integration --workspaces --if-present",
+    "lint": "npm run lint --workspaces --if-present",
+    "lint:fix": "npm run lint:fix --workspaces --if-present",
+    "format": "prettier --write \"**/*.{js,jsx,json,md}\"",
+    "docker:up": "docker-compose up --build",
+    "docker:down": "docker-compose down",
+    "docker:clean": "docker-compose down -v --remove-orphans",
+    "docker:logs": "docker-compose logs -f",
+    "infra:kafka:topics": "docker exec -it kafka kafka-topics --bootstrap-server localhost:9092 --list",
+    "infra:mysql": "docker exec -it mysql mysql -u travel_user -ptravel_password_123 travel_system",
+    "infra:mongo": "docker exec -it mongodb mongosh -u mongo_user -p mongo_password_123 --authenticationDatabase admin",
+    "infra:redis": "docker exec -it redis redis-cli -a redis_password_123"
+  },
+  "keywords": [
+    "travel",
+    "microservices",
+    "kafka",
+    "distributed-systems",
+    "ai-recommendations"
+  ],
+  "author": "University Project Team",
+  "license": "MIT",
+  "devDependencies": {
+    "concurrently": "^8.2.2",
+    "prettier": "^3.1.0"
+  },
+  "engines": {
+    "node": ">=18.0.0",
+    "npm": ">=9.0.0"
+  }
+}

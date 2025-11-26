@@ -1,0 +1,356 @@
+version: '3.8'
+
+services:
+  # ============================================
+  # Infrastructure Services
+  # ============================================
+
+  # Zookeeper (for Kafka)
+  zookeeper:
+    image: confluentinc/cp-zookeeper:7.5.0
+    container_name: zookeeper
+    environment:
+      ZOOKEEPER_CLIENT_PORT: 2181
+      ZOOKEEPER_TICK_TIME: 2000
+    ports:
+      - "2181:2181"
+    networks:
+      - travel-network
+    healthcheck:
+      test: ["CMD", "echo", "ruok", "|", "nc", "localhost", "2181"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Kafka
+  kafka:
+    image: confluentinc/cp-kafka:7.5.0
+    container_name: kafka
+    depends_on:
+      - zookeeper
+    environment:
+      KAFKA_BROKER_ID: 1
+      KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092,PLAINTEXT_HOST://localhost:29092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
+      KAFKA_NUM_PARTITIONS: 3
+    ports:
+      - "29092:29092"
+      - "9092:9092"
+    networks:
+      - travel-network
+    healthcheck:
+      test: ["CMD", "kafka-broker-api-versions", "--bootstrap-server", "localhost:9092"]
+      interval: 10s
+      timeout: 10s
+      retries: 5
+
+  # MySQL (Transactional Data)
+  mysql:
+    image: mysql:8.0
+    container_name: mysql
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root_password_123}
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-travel_system}
+      MYSQL_USER: ${MYSQL_USER:-travel_user}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-travel_password_123}
+    ports:
+      - "3306:3306"
+    volumes:
+      - mysql-data:/var/lib/mysql
+      - ./infra/migrations/mysql:/docker-entrypoint-initdb.d
+    networks:
+      - travel-network
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-p${MYSQL_ROOT_PASSWORD:-root_password_123}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # MongoDB (Analytics Data)
+  mongodb:
+    image: mongo:7.0
+    container_name: mongodb
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_USER:-mongo_user}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_PASSWORD:-mongo_password_123}
+      MONGO_INITDB_DATABASE: ${MONGO_DATABASE:-travel_analytics}
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongo-data:/data/db
+      - ./infra/migrations/mongodb:/docker-entrypoint-initdb.d
+    networks:
+      - travel-network
+    healthcheck:
+      test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Redis (Caching Layer)
+  redis:
+    image: redis:7-alpine
+    container_name: redis
+    command: redis-server --requirepass ${REDIS_PASSWORD:-redis_password_123}
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis-data:/data
+    networks:
+      - travel-network
+    healthcheck:
+      test: ["CMD", "redis-cli", "--raw", "incr", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ============================================
+  # Node.js Microservices
+  # ============================================
+
+  # API Gateway
+  api-gateway:
+    build:
+      context: ./services/api-gateway
+      dockerfile: Dockerfile
+    container_name: api-gateway
+    environment:
+      - NODE_ENV=${NODE_ENV:-development}
+      - PORT=${API_GATEWAY_PORT:-4000}
+      - JWT_SECRET=${JWT_SECRET:-your-super-secret-jwt-key}
+      - USER_SERVICE_URL=${USER_SERVICE_URL:-http://user-service:4001}
+      - LISTINGS_SERVICE_URL=${LISTINGS_SERVICE_URL:-http://listings-service:4002}
+      - BOOKING_BILLING_SERVICE_URL=${BOOKING_BILLING_SERVICE_URL:-http://booking-billing-service:4003}
+      - ANALYTICS_SERVICE_URL=${ANALYTICS_SERVICE_URL:-http://analytics-service:4004}
+      - AI_CONCIERGE_URL=${AI_CONCIERGE_URL:-http://ai-concierge:8001}
+      - ENABLE_CORS=${ENABLE_CORS:-true}
+      - CORS_ORIGIN=${CORS_ORIGIN:-http://localhost:3000}
+    ports:
+      - "4000:4000"
+    depends_on:
+      - user-service
+      - listings-service
+      - booking-billing-service
+      - analytics-service
+    networks:
+      - travel-network
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:4000/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # User Service
+  user-service:
+    build:
+      context: ./services/user-service
+      dockerfile: Dockerfile
+    container_name: user-service
+    environment:
+      - NODE_ENV=${NODE_ENV:-development}
+      - PORT=${USER_SERVICE_PORT:-4001}
+      - MYSQL_HOST=${MYSQL_HOST:-mysql}
+      - MYSQL_PORT=${MYSQL_PORT:-3306}
+      - MYSQL_DATABASE=${MYSQL_DATABASE:-travel_system}
+      - MYSQL_USER=${MYSQL_USER:-travel_user}
+      - MYSQL_PASSWORD=${MYSQL_PASSWORD:-travel_password_123}
+      - JWT_SECRET=${JWT_SECRET:-your-super-secret-jwt-key}
+      - BCRYPT_ROUNDS=${BCRYPT_ROUNDS:-10}
+    depends_on:
+      mysql:
+        condition: service_healthy
+    networks:
+      - travel-network
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:4001/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Listings Service
+  listings-service:
+    build:
+      context: ./services/listings-service
+      dockerfile: Dockerfile
+    container_name: listings-service
+    environment:
+      - NODE_ENV=${NODE_ENV:-development}
+      - PORT=${LISTINGS_SERVICE_PORT:-4002}
+      - MYSQL_HOST=${MYSQL_HOST:-mysql}
+      - MYSQL_PORT=${MYSQL_PORT:-3306}
+      - MYSQL_DATABASE=${MYSQL_DATABASE:-travel_system}
+      - MYSQL_USER=${MYSQL_USER:-travel_user}
+      - MYSQL_PASSWORD=${MYSQL_PASSWORD:-travel_password_123}
+      - REDIS_HOST=${REDIS_HOST:-redis}
+      - REDIS_PORT=${REDIS_PORT:-6379}
+      - REDIS_PASSWORD=${REDIS_PASSWORD:-redis_password_123}
+      - ENABLE_REDIS_CACHING=${ENABLE_REDIS_CACHING:-true}
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - travel-network
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:4002/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Booking & Billing Service (MySQL ONLY)
+  booking-billing-service:
+    build:
+      context: ./services/booking-billing-service
+      dockerfile: Dockerfile
+    container_name: booking-billing-service
+    environment:
+      - NODE_ENV=${NODE_ENV:-development}
+      - PORT=${BOOKING_BILLING_SERVICE_PORT:-4003}
+      - MYSQL_HOST=${MYSQL_HOST:-mysql}
+      - MYSQL_PORT=${MYSQL_PORT:-3306}
+      - MYSQL_DATABASE=${MYSQL_DATABASE:-travel_system}
+      - MYSQL_USER=${MYSQL_USER:-travel_user}
+      - MYSQL_PASSWORD=${MYSQL_PASSWORD:-travel_password_123}
+      - KAFKA_BOOTSTRAP_SERVERS=${KAFKA_BOOTSTRAP_SERVERS:-kafka:9092}
+      - KAFKA_GROUP_ID=booking-billing-group
+    depends_on:
+      mysql:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    networks:
+      - travel-network
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:4003/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Analytics Service (MongoDB ONLY)
+  analytics-service:
+    build:
+      context: ./services/analytics-service
+      dockerfile: Dockerfile
+    container_name: analytics-service
+    environment:
+      - NODE_ENV=${NODE_ENV:-development}
+      - PORT=${ANALYTICS_SERVICE_PORT:-4004}
+      - MONGO_HOST=${MONGO_HOST:-mongodb}
+      - MONGO_PORT=${MONGO_PORT:-27017}
+      - MONGO_DATABASE=${MONGO_DATABASE:-travel_analytics}
+      - MONGO_USER=${MONGO_USER:-mongo_user}
+      - MONGO_PASSWORD=${MONGO_PASSWORD:-mongo_password_123}
+      - KAFKA_BOOTSTRAP_SERVERS=${KAFKA_BOOTSTRAP_SERVERS:-kafka:9092}
+      - KAFKA_GROUP_ID=analytics-group
+      - USER_SERVICE_URL=${USER_SERVICE_URL:-http://user-service:4001}
+    depends_on:
+      mongodb:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    networks:
+      - travel-network
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:4004/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ============================================
+  # FastAPI Services (Python)
+  # ============================================
+
+  # AI Deals Agent
+  ai-deals-agent:
+    build:
+      context: ./services/ai-deals-agent
+      dockerfile: Dockerfile
+    container_name: ai-deals-agent
+    environment:
+      - PYTHON_ENV=${PYTHON_ENV:-development}
+      - KAFKA_BOOTSTRAP_SERVERS=${KAFKA_BOOTSTRAP_SERVERS:-kafka:9092}
+      - KAFKA_GROUP_ID=ai-deals-group
+      - DATABASE_URL=sqlite:///./data/deals.db
+    ports:
+      - "8000:8000"
+    depends_on:
+      kafka:
+        condition: service_healthy
+    volumes:
+      - ai-deals-data:/app/data
+    networks:
+      - travel-network
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:8000/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # AI Concierge
+  ai-concierge:
+    build:
+      context: ./services/ai-concierge
+      dockerfile: Dockerfile
+    container_name: ai-concierge
+    environment:
+      - PYTHON_ENV=${PYTHON_ENV:-development}
+      - PORT=${AI_CONCIERGE_PORT:-8001}
+      - KAFKA_BOOTSTRAP_SERVERS=${KAFKA_BOOTSTRAP_SERVERS:-kafka:9092}
+      - KAFKA_GROUP_ID=ai-concierge-group
+      - OPENAI_API_KEY=${OPENAI_API_KEY:-placeholder_key}
+      - LISTINGS_SERVICE_URL=${LISTINGS_SERVICE_URL:-http://listings-service:4002}
+    ports:
+      - "8001:8001"
+    depends_on:
+      kafka:
+        condition: service_healthy
+    networks:
+      - travel-network
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:8001/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ============================================
+  # Frontend
+  # ============================================
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: frontend
+    environment:
+      - VITE_API_GATEWAY_URL=http://localhost:4000
+    ports:
+      - "3000:3000"
+    depends_on:
+      - api-gateway
+    networks:
+      - travel-network
+    stdin_open: true
+    tty: true
+
+# ============================================
+# Networks
+# ============================================
+
+networks:
+  travel-network:
+    driver: bridge
+
+# ============================================
+# Volumes
+# ============================================
+
+volumes:
+  mysql-data:
+  mongo-data:
+  redis-data:
+  ai-deals-data:
