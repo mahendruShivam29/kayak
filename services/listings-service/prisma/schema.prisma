@@ -1,0 +1,96 @@
+// Prisma schema for Listings Service
+// Database: MySQL (retrieval data)
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+model Flight {
+  flightId          String   @id @db.VarChar(50) // e.g., "AA-123"
+  airlineNumber     String   @db.VarChar(50)
+  airlineName       String   @db.VarChar(100)
+  departureAirport  String   @db.VarChar(10) // Airport code
+  arrivalAirport    String   @db.VarChar(10) // Airport code
+  departureDateTime DateTime
+  arrivalDateTime   DateTime
+  duration          Int      // Duration in minutes
+  flightClass       String   @db.VarChar(20) // economy, business, first
+  fare              Decimal  @db.Decimal(10, 2)
+  totalSeats        Int
+  profileImage      String?  @db.VarChar(500)
+  
+  // Rewards/Cashback by class
+  economyReward     Decimal? @db.Decimal(10, 2)
+  businessReward    Decimal? @db.Decimal(10, 2)
+  firstClassReward  Decimal? @db.Decimal(10, 2)
+  
+  // Reviews and ratings
+  rating            Decimal? @db.Decimal(3, 2)
+  reviewCount       Int      @default(0)
+  
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  @@index([departureAirport, arrivalAirport])
+  @@index([departureDateTime])
+  @@index([flightClass])
+  @@map("flights")
+}
+
+model Hotel {
+  hotelId       String   @id @db.VarChar(50)
+  hotelName     String   @db.VarChar(200)
+  address       String   @db.VarChar(255)
+  city          String   @db.VarChar(100)
+  state         String   @db.VarChar(50)
+  zipCode       String   @db.VarChar(10)
+  starRating    Int      @db.SmallInt // 1-5 stars
+  numRooms      Int
+  roomType      String   @db.VarChar(100) // e.g., "Deluxe Suite", "Standard Room"
+  pricePerNight Decimal  @db.Decimal(10, 2)
+  amenities     Json     // Array of amenities: ["Wi-Fi", "Breakfast", "Gym", "Pool"]
+  profileImage  String?  @db.VarChar(500)
+  
+  // Guest reviews
+  guestReviews  String?  @db.Text
+  rating        Decimal? @db.Decimal(3, 2)
+  reviewCount   Int      @default(0)
+  
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([city, state])
+  @@index([starRating])
+  @@index([pricePerNight])
+  @@map("hotels")
+}
+
+model Car {
+  carId              String   @id @db.VarChar(50)
+  companyName        String   @db.VarChar(100) // Provider/Company name
+  modelName          String   @db.VarChar(100)
+  carType            String   @db.VarChar(50) // SUV, Sedan, Compact, etc.
+  transmissionType   String   @db.VarChar(20) // Automatic, Manual
+  numSeats           Int      @db.SmallInt
+  dailyFamilyPrice   Decimal  @db.Decimal(10, 2)
+  location           String   @db.VarChar(100) // Pickup location
+  availabilityStatus String   @db.VarChar(20) // available, rented, maintenance
+  profileImage       String?  @db.VarChar(500)
+  
+  // Rating and reviews
+  rating            Decimal? @db.Decimal(3, 2)
+  reviewCount       Int      @default(0)
+  
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  @@index([location])
+  @@index([carType])
+  @@index([availabilityStatus])
+  @@map("cars")
+}
