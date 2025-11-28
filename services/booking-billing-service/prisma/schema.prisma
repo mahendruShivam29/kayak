@@ -1,0 +1,78 @@
+// Prisma schema for Booking & Billing Service
+// Database: MySQL (transactional data with ACID guarantees)
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+model Booking {
+  bookingId     String    @id @default(uuid()) @db.VarChar(50)
+  userId        String    @db.VarChar(11) // SSN format
+  bookingType   String    @db.VarChar(20) // flight, hotel, car
+  listingId     String    @db.VarChar(50) // Reference to listing in listings service
+  status        String    @default("pending") @db.VarChar(20) // pending, confirmed, cancelled
+  bookingDate   DateTime  @default(now())
+  
+  // Travel dates
+  checkInDate   DateTime?
+  checkOutDate  DateTime?
+  departureDate DateTime?
+  returnDate    DateTime?
+  
+  // Booking details
+  guests        Int       @default(1)
+  totalAmount   Decimal   @db.Decimal(10, 2)
+  
+  // Metadata
+  traceId       String?   @db.VarChar(100) // For distributed tracing
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  
+  // Relations
+  billing       Billing[]
+  
+  @@index([userId])
+  @@index([bookingType])
+  @@index([status])
+  @@index([traceId])
+  @@map("bookings")
+}
+
+model Billing {
+  billingId          String   @id @default(uuid()) @db.VarChar(50)
+  userId             String   @db.VarChar(11) // SSN format
+  bookingType        String   @db.VarChar(20) // flight, hotel, car
+  bookingId          String   @db.VarChar(50)
+  
+  // Transaction details
+  dateOfTransaction  DateTime @default(now())
+  totalAmountPaid    Decimal  @db.Decimal(10, 2)
+  paymentMethod      String   @db.VarChar(50) // credit_card, paypal, debit_card, etc.
+  transactionStatus  String   @default("pending") @db.VarChar(20) // pending, completed, failed, refunded
+  
+  // Invoice/Receipt
+  invoiceDetails     Json?    // { invoiceNumber, items, taxes, fees }
+  receiptUrl         String?  @db.VarChar(500)
+  
+  // Payment gateway details
+  transactionId      String?  @db.VarChar(100) // External payment gateway transaction ID
+  cardLast4          String?  @db.VarChar(4)
+  
+  // Metadata
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+  
+  // Relations
+  booking            Booking  @relation(fields: [bookingId], references: [bookingId], onDelete: Cascade)
+  
+  @@index([userId])
+  @@index([bookingId])
+  @@index([transactionStatus])
+  @@index([dateOfTransaction])
+  @@map("billing")
+}
