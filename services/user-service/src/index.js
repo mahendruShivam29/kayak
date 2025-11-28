@@ -6,6 +6,7 @@ const morgan = require('morgan');
 const { PrismaClient } = require('@prisma/client');
 const authRoutes = require('./routes/auth');
 const userRoutes = require('./routes/users');
+const reviewRoutes = require('./routes/reviews');
 
 const app = express();
 const prisma = new PrismaClient();
@@ -49,6 +50,7 @@ app.get('/health', async (req, res) => {
 
 app.use('/', authRoutes); // /login, /register
 app.use('/users', userRoutes); // /users/:id, etc.
+app.use('/reviews', reviewRoutes); // /reviews, /reviews/:id
 
 // ============================================
 // 404 Handler

@@ -1,61 +1,74 @@
 const express = require('express');
+const { PrismaClient } = require('@prisma/client');
 const { userRegistrationSchema, userLoginSchema } = require('../utils/validation');
 const { hashPassword, comparePassword } = require('../utils/password');
 const { generateToken } = require('../utils/jwt');
 
 const router = express.Router();
+const prisma = new PrismaClient();
 
 /**
  * POST /register
  * Register a new user
- * 
- * TODO: Implement actual Prisma database insertion
- * Currently returns stubbed response for contract-first development
  */
 router.post('/register', async (req, res) => {
     try {
         // Validate request body
         const validatedData = userRegistrationSchema.parse(req.body);
 
-        // TODO: Check if user already exists in database
-        // const existingUser = await prisma.user.findUnique({ where: { userId: validatedData.userId } });
-        // if (existingUser) {
-        //   return res.status(409).json({ error: { code: 'USER_EXISTS', message: 'User ID already exists' } });
-        // }
+        // Check if user already exists
+        const existingUserById = await prisma.user.findUnique({
+            where: { userId: validatedData.userId }
+        });
 
-        // TODO: Hash password
-        // const passwordHash = await hashPassword(validatedData.password);
+        if (existingUserById) {
+            return res.status(409).json({
+                error: {
+                    code: 'USER_EXISTS',
+                    message: 'User ID (SSN) already registered'
+                }
+            });
+        }
 
-        // TODO: Create user in database
-        // const user = await prisma.user.create({
-        //   data: {
-        //     ...validatedData,
-        //     passwordHash,
-        //     password: undefined
-        //   }
-        // });
+        const existingUserByEmail = await prisma.user.findUnique({
+            where: { email: validatedData.email }
+        });
 
-        // STUBBED RESPONSE - Replace with actual database query
-        const user = {
-            userId: validatedData.userId,
-            firstName: validatedData.firstName,
-            lastName: validatedData.lastName,
-            email: validatedData.email,
-            role: 'user'
-        };
+        if (existingUserByEmail) {
+            return res.status(409).json({
+                error: {
+                    code: 'EMAIL_EXISTS',
+                    message: 'Email already registered'
+                }
+            });
+        }
+
+        // Hash password
+        const passwordHash = await hashPassword(validatedData.password);
+
+        // Create user in database
+        const { password, ...userData } = validatedData;
+        const user = await prisma.user.create({
+            data: {
+                ...userData,
+                passwordHash
+            },
+            select: {
+                userId: true,
+                firstName: true,
+                lastName: true,
+                email: true,
+                role: true,
+                createdAt: true
+            }
+        });
 
         // Generate JWT token
         const token = generateToken(user);
 
         res.status(201).json({
             token,
-            user: {
-                userId: user.userId,
-                firstName: user.firstName,
-                lastName: user.lastName,
-                email: user.email,
-                role: user.role
-            }
+            user
         });
 
     } catch (error) {
@@ -82,48 +95,55 @@ router.post('/register', async (req, res) => {
 /**
  * POST /login
  * Authenticate user and return JWT token
- * 
- * TODO: Implement actual database lookup and password verification
- * Currently returns stubbed response
  */
 router.post('/login', async (req, res) => {
     try {
         // Validate request body
         const { email, password } = userLoginSchema.parse(req.body);
 
-        // TODO: Fetch user from database
-        // const user = await prisma.user.findUnique({ where: { email } });
-        // if (!user) {
-        //   return res.status(401).json({ error: { code: 'UNAUTHORIZED', message: 'Invalid credentials' } });
-        // }
+        // Fetch user from database
+        const user = await prisma.user.findUnique({
+            where: { email },
+            select: {
+                userId: true,
+                firstName: true,
+                lastName: true,
+                email: true,
+                role: true,
+                passwordHash: true
+            }
+        });
 
-        // TODO: Verify password
-        // const isValidPassword = await comparePassword(password, user.passwordHash);
-        // if (!isValidPassword) {
-        //   return res.status(401).json({ error: { code: 'UNAUTHORIZED', message: 'Invalid credentials' } });
-        // }
+        if (!user) {
+            return res.status(401).json({
+                error: {
+                    code: 'UNAUTHORIZED',
+                    message: 'Invalid credentials'
+                }
+            });
+        }
 
-        // STUBBED RESPONSE - Replace with actual database query
-        const user = {
-            userId: '123-45-6789',
-            firstName: 'Jane',
-            lastName: 'Doe',
-            email: email,
-            role: 'user'
-        };
+        // Verify password
+        const isValidPassword = await comparePassword(password, user.passwordHash);
+
+        if (!isValidPassword) {
+            return res.status(401).json({
+                error: {
+                    code: 'UNAUTHORIZED',
+                    message: 'Invalid credentials'
+                }
+            });
+        }
+
+        // Remove passwordHash from response
+        const { passwordHash, ...userWithoutPassword } = user;
 
         // Generate JWT token
-        const token = generateToken(user);
+        const token = generateToken(userWithoutPassword);
 
         res.json({
             token,
-            user: {
-                userId: user.userId,
-                firstName: user.firstName,
-                lastName: user.lastName,
-                email: user.email,
-                role: user.role
-            }
+            user: userWithoutPassword
         });
 
     } catch (error) {
@@ -148,3 +168,4 @@ router.post('/login', async (req, res) => {
 });
 
 module.exports = router;
+

@@ -90,7 +90,24 @@ const userUpdateSchema = z.object({
     state: z.string().refine(isValidState, 'Invalid US state').optional(),
     zipCode: z.string().regex(ZIP_REGEX, 'ZIP code must be ##### or #####-####').optional(),
     phone: z.string().max(20).optional(),
-    profileImageUrl: z.string().url().max(500).optional()
+    profileImageUrl: z.string().url().max(500).optional(),
+    // Payment details
+    creditCardLast4: z.string().length(4).regex(/^\d{4}$/, 'Must be 4 digits').optional(),
+    creditCardType: z.enum(['Visa', 'Mastercard', 'Amex', 'Discover', 'Other']).optional(),
+    creditCardExpiry: z.string().regex(/^\d{2}\/\d{2}$/, 'Expiry must be MM/YY format').optional()
+});
+
+const reviewCreateSchema = z.object({
+    userId: z.string().regex(SSN_REGEX, 'User ID must be in SSN format'),
+    listingId: z.string().min(1).max(50),
+    listingType: z.enum(['flight', 'hotel', 'car']),
+    rating: z.number().int().min(1).max(5),
+    comment: z.string().max(5000).optional()
+});
+
+const reviewUpdateSchema = z.object({
+    rating: z.number().int().min(1).max(5).optional(),
+    comment: z.string().max(5000).optional()
 });
 
 module.exports = {
@@ -100,5 +117,8 @@ module.exports = {
     userRegistrationSchema,
     userLoginSchema,
     userUpdateSchema,
+    reviewCreateSchema,
+    reviewUpdateSchema,
     US_STATES
 };
+
