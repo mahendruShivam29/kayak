@@ -22,25 +22,38 @@ model User {
   zipCode         String?  @db.VarChar(10) // ##### or #####-####
   phone           String?  @db.VarChar(20)
   profileImageUrl String?  @db.VarChar(500)
+  
+  // Payment Details
+  creditCardLast4  String? @db.VarChar(4)
+  creditCardType   String? @db.VarChar(20) // Visa, Mastercard, Amex, etc.
+  creditCardExpiry String? @db.VarChar(7) // MM/YY format
+  
   role            String   @default("user") @db.VarChar(20) // user, admin
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
+  
+  // Relations
+  reviews         Review[]
 
   @@index([email])
   @@map("users")
 }
 
-// TODO: Add Review model when implementing review functionality
-// model Review {
-//   reviewId   String   @id @default(uuid())
-//   userId     String   @db.VarChar(11)
-//   listingId  String   @db.VarChar(50)
-//   listingType String  @db.VarChar(20) // flight, hotel, car
-//   rating     Int      @db.SmallInt
-//   comment    String?  @db.Text
-//   createdAt  DateTime @default(now())
-//
-//   @@index([userId])
-//   @@index([listingId])
-//   @@map("reviews")
-// }
+model Review {
+  reviewId    String   @id @default(uuid()) @db.VarChar(50)
+  userId      String   @db.VarChar(11)
+  listingId   String   @db.VarChar(50)
+  listingType String   @db.VarChar(20) // flight, hotel, car
+  rating      Int      @db.SmallInt // 1-5 stars
+  comment     String?  @db.Text
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  
+  // Relations
+  user        User     @relation(fields: [userId], references: [userId], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([listingId])
+  @@index([listingType])
+  @@map("reviews")
+}
